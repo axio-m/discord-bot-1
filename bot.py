@@ -1,9 +1,9 @@
 import os
 import requests
+
+from atproto import Client
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
-
-API_URL = "https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts"
 
 TAG = "clouds"
 TIMEZONE = ZoneInfo("America/Los_Angeles")
@@ -15,33 +15,12 @@ def to_utc_string(date):
         .replace("+00:00", "Z")
     )
 
-def get_image_urls(value):
-    urls = []
-
-    if isinstance(value, dict):
-        fullsize = value.get("fullsize")
-        thumb = value.get("thumb")
-
-        if isinstance(fullsize, str):
-            urls.append(fullsize)
-        elif isinstance(thumb, str):
-            urls.append(thumb)
-
-        for child in value.values():
-            urls.extend(get_image_urls(child))
-
-    elif isinstance(value, list):
-        for child in value:
-            urls.extend(get_image_urls(child))
-
-    return list(dict.fromkeys(urls))
-
-def get_daily_posts():
+def get_daily_posts(client):
 
     now = datetime.now(TIMEZONE)
 
     # midnight today and midnight yesterday
-    end = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    end = now.replace(hour=0,minute=0,second=0,microsecond=0)
     start = end - timedelta(days=1)
 
     params = {
@@ -53,24 +32,24 @@ def get_daily_posts():
         "limit": 100
     }
 
-    response = requests.get(
-        API_URL,
-        params=params,
-        timeout=30
-    )
+    response = client.app.bsky.feed.search_posts(params)
 
-    response.raise_for_status()
+    return response.posts
 
-    return response.json().get("posts", [])
+def get_image_urls(post):
+    urls = []
+    embed = post.embed
+    if embed and hasattr(embed,"images"):
+        for image.fullsize:
+            urls.append(image.fullsize)
+    return urls
 
 def get_best_post(posts):
 
     candidates = []
 
     for post in posts:
-        embed = post.get("embed", {})
         images = get_image_urls(embed)
-
         if images:
             candidates.append((post, images))
 
@@ -80,9 +59,9 @@ def get_best_post(posts):
     return max(
         candidates,
         key=lambda item: (
-            item[0].get("likeCount", 0),
-            item[0].get("repostCount", 0),
-            item[0].get("replyCount", 0)
+            item[0].get("like_count", 0),
+            item[0].get("repost_count", 0),
+            item[0].get("reply_count", 0)
         )
     )
 
@@ -92,18 +71,18 @@ def send_to_discord(post, images):
     webhook_url = os.environ.get("DISCORD_WEBHOOK_URL")
 
     if not webhook_url:
-        raise RuntimeError("Missing Discord webhook URL.")
+        raise RuntimeError("Where is the discord webhook url")
 
-    author = post.get("author", {})
-    handle = author.get("handle", "unknown")
+    author = post.author
+    handle = author.handle
 
-    rkey = post["uri"].rsplit("/", 1)[-1]
+    rkey = post.uri.rsplit("/",1)[-1]
     post_url = f"https://bsky.app/profile/{handle}/post/{rkey}"
 
-    text = post.get("record", {}).get("text", "")
+    text = post.record.text or ""
 
-    likes = post.get("likeCount", 0)
-    reposts = post.get("repostCount", 0)
+    likes = post.like_count or 0
+    reposts = post.repost_count or 0
 
     embed = {
         "title": f"Cool cloud - @{handle}",
@@ -127,11 +106,19 @@ def send_to_discord(post, images):
 
 
 def main():
-    print("Searching bsky")
+    print("loggin on to bsky")
 
-    posts = get_daily_posts()
-    print(f"Retrieved {len(posts)} posts.")
+    client = Client()
 
+    client.login(
+        os.environ["BLUESKY_HANDLE"],
+        os.environ["BLUESKY_APP_PASSWORD"],
+        fetch_bsky_profile=False
+    )
+    print("logged in")
+    print("searching")
+    posts = get_daily_posts(client)
+    print(f"got {len(posts)} posts")
     result = get_best_post(posts)
 
     if result is None:
@@ -140,12 +127,12 @@ def main():
 
     post, images = result
 
-    print("Selected post:")
-    print(post.get("record", {}).get("text", "(No text)"))
+    print("selected post:")
+    print(post.record.text)
 
     send_to_discord(post, images)
 
-    print("Posted on discord :3")
+    print("posted on discord :3")
 
 
 if __name__ == "__main__":
