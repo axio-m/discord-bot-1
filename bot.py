@@ -25,7 +25,7 @@ def get_daily_posts(client):
 
     params = {
         "q": TAG,
-        "tag": TAG,
+        "tag": [TAG],
         "sort": "top",
         "since": to_utc_string(start),
         "until": to_utc_string(end),
