@@ -40,8 +40,9 @@ def get_image_urls(post):
     urls = []
     embed = post.embed
     if embed and hasattr(embed,"images"):
-        for image.fullsize:
-            urls.append(image.fullsize)
+        for image in embed.images:
+            if image.fullsize:
+                urls.append(image.fullsize)
     return urls
 
 def get_best_post(posts):
