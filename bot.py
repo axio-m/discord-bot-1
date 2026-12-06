@@ -46,26 +46,21 @@ def get_image_urls(post):
     return urls
 
 def get_best_post(posts):
-
     candidates = []
-
     for post in posts:
-        images = get_image_urls(embed)
+        images = get_image_urls(post)
         if images:
             candidates.append((post, images))
-
     if not candidates:
         return None
-
     return max(
         candidates,
         key=lambda item: (
-            item[0].get("like_count", 0),
-            item[0].get("repost_count", 0),
-            item[0].get("reply_count", 0)
+            item[0].like_count or 0,
+            item[0].repost_count or 0,
+            item[0].reply_count or 0
         )
     )
-
 
 def send_to_discord(post, images):
 
